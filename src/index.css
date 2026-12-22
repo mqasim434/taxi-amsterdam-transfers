@@ -1,0 +1,33 @@
+@import "./styles/reference.css";
+@import "./styles/chauffeur-home.css";
+
+.logo-wordmark {
+  display: block;
+  font-family: "Manrope Variable", "DM Sans Variable", system-ui, sans-serif;
+  font-weight: 800;
+  letter-spacing: -0.06em;
+  line-height: 0.9;
+  text-align: center;
+  color: rgb(var(--foreground));
+}
+
+.logo-wordmark-header {
+  font-size: 13px;
+}
+
+.logo-wordmark-footer {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  font-size: 22px;
+  line-height: 0.92;
+  letter-spacing: -0.055em;
+  text-align: start;
+}
+
+@media (min-width: 640px) {
+  .logo-wordmark-header {
+    font-size: 15px;
+  }
+}
