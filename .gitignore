@@ -4,3 +4,9 @@ dist-ssr
 *.local
 .DS_Store
 _ref
+_ref_live
+_tmp_*
+.env
+.env.local
+.supabase
+server/data

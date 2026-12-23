@@ -1,8 +1,18 @@
+import { useEffect, useLayoutEffect, useState } from "react";
 import { BookingForm } from "./components/BookingForm";
+import { CheckoutStep } from "./components/CheckoutStep";
+import { DetailsStep } from "./components/DetailsStep";
+import { ExperienceStep } from "./components/ExperienceStep";
 import { Footer } from "./components/Footer";
-import { Header } from "./components/Header";
+import { Header, type TripSummary } from "./components/Header";
 import { UsersIcon } from "./components/Icons";
 import { brand } from "./brand";
+import { useBooking } from "./hooks/useBooking";
+import { formatLongDate, shortPlace } from "./lib/time";
+import { SuccessPage } from "./pages/SuccessPage";
+
+const STEPS = ["search", "experience", "pickup", "checkout"] as const;
+type Step = (typeof STEPS)[number];
 
 const FLEET = [
   {
@@ -60,11 +70,116 @@ const AMENITIES = [
   },
 ];
 
+function readStep(): Step {
+  const value = new URLSearchParams(window.location.search).get("step");
+  return STEPS.includes(value as Step) ? (value as Step) : "search";
+}
+
 export default function App() {
+  const booking = useBooking();
+  const success = window.location.pathname.replace(/\/$/, "") === "/chauffeur/success";
+  const [stepParam, setStepParam] = useState(readStep);
+  const hasTrip = booking.form.pickup.lat != null;
+  const step: Step = !success && stepParam !== "search" && hasTrip ? stepParam : "search";
+  const experience = step === "experience";
+
+  useEffect(() => {
+    const onPop = () => setStepParam(readStep());
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  useLayoutEffect(() => {
+    window.history.scrollRestoration = experience ? "manual" : "auto";
+    if (experience && !window.location.hash) window.scrollTo(0, 0);
+  }, [experience]);
+
+  useEffect(() => {
+    if (success) return;
+    if (booking.restored && stepParam !== "search" && step === "search") {
+      window.history.replaceState({}, "", "/");
+      setStepParam("search");
+    }
+  }, [booking.restored, stepParam, step, success]);
+
+  const go = (next: Step) => {
+    booking.setError(null);
+    const url = next === "search" ? "/" : `/?step=${next}`;
+    window.history.pushState({}, "", url);
+    setStepParam(next);
+    window.scrollTo(0, 0);
+  };
+
+  const trip: TripSummary | null =
+    step === "search" || success
+      ? null
+      : {
+          from: shortPlace(booking.form.pickup.address),
+          to: booking.form.service === "hourly" ? `${booking.form.hours} hours` : shortPlace(booking.form.dropoff.address),
+          date: formatLongDate(booking.when.date),
+          time: booking.when.time,
+          flight: booking.flightNumber,
+          onEdit: () => {
+            booking.setError(null);
+            window.history.pushState({}, "", "/");
+            setStepParam("search");
+            window.scrollTo(0, 0);
+          },
+        };
+
+  if (success) {
+    return (
+      <div className="flex min-h-screen flex-col bg-background font-sans text-foreground">
+        <Header overlay={false} />
+        <main className="flex-1">
+          <SuccessPage />
+        </main>
+        <Footer />
+      </div>
+    );
+  }
+
   return (
-    <div className="flex min-h-screen flex-col bg-background font-sans text-foreground">
-      <Header />
-      <main className="flex-1">
+    <div
+      className={`flex min-h-screen flex-col bg-background font-sans text-foreground ${
+        experience ? "max-lg:h-svh max-lg:min-h-[32rem]" : ""
+      }`}
+    >
+      <Header overlay={step === "search"} trip={step !== "search"} center={trip} />
+      <main className={`flex-1 ${experience ? "max-lg:flex max-lg:min-h-0 max-lg:flex-col" : ""}`}>
+        {step === "search" ? (
+          <HomePage
+            booking={booking}
+            onSearch={async () => {
+              if (await booking.search()) go("experience");
+            }}
+          />
+        ) : (
+          <>
+            {step === "experience" && (
+              <ExperienceStep booking={booking} onSelect={() => booking.chooseClass() && go("pickup")} />
+            )}
+            {step === "pickup" && (
+              <DetailsStep
+                booking={booking}
+                onNext={async () => {
+                  if (await booking.checkDetails()) go("checkout");
+                }}
+                onStep={(next) => go(next)}
+              />
+            )}
+            {step === "checkout" && <CheckoutStep booking={booking} onStep={(next) => go(next === "search" ? "search" : next)} />}
+          </>
+        )}
+      </main>
+      {step === "search" && <Footer />}
+    </div>
+  );
+}
+
+function HomePage({ booking, onSearch }: { booking: ReturnType<typeof useBooking>; onSearch: () => void }) {
+  return (
+    <>
         <section className="limestone relative isolate sm:flex sm:min-h-[100svh] sm:flex-col">
           <div className="limestone-scene relative flex flex-1 flex-col overflow-hidden text-balance text-center">
             <h1 className="px-4 font-bold leading-[1.08] tracking-[-0.05em]">Your private chauffeur in Amsterdam</h1>
@@ -93,7 +208,7 @@ export default function App() {
               />
             </picture>
           </div>
-          <BookingForm />
+          <BookingForm booking={booking} onSearch={onSearch} />
         </section>
 
         <section>
@@ -253,8 +368,6 @@ export default function App() {
             </div>
           </section>
         </div>
-      </main>
-      <Footer />
-    </div>
+    </>
   );
 }

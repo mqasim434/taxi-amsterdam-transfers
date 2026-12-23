@@ -1,0 +1,16 @@
+project_id = "ahvgwuhrzlumuzanykle"
+
+[functions.quote]
+verify_jwt = false
+
+[functions.flight]
+verify_jwt = false
+
+[functions.book]
+verify_jwt = false
+
+[functions.booking]
+verify_jwt = false
+
+[functions.receipt]
+verify_jwt = false

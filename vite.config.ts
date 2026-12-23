@@ -1,8 +1,9 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import { apiPlugin } from "./server/plugin";
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), apiPlugin()],
   server: {
     port: 5173,
     host: true,
