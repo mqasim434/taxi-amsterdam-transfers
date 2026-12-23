@@ -29,6 +29,10 @@ export function mapsKey() {
   return KEY ?? "";
 }
 
+export function mapsEnabled() {
+  return !!mapsKey();
+}
+
 export function loadGoogleMaps() {
   if (!KEY) return Promise.reject(new Error("Missing Google Maps key"));
   if (window.google?.maps) return Promise.resolve();

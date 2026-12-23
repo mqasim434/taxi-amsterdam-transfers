@@ -84,6 +84,25 @@ export function tooSoon(date?: string, time?: string) {
   return date < earliest.date || (date === earliest.date && time < earliest.time);
 }
 
+function looksLikeAirport(address?: string) {
+  return !!address && /schiphol|airport|luchthaven|rotterdam the hague|eindhoven airport/i.test(address);
+}
+
+function isPickupAirport(place?: { address?: string; placeId?: string }) {
+  return PICKUP_AIRPORTS.has(place?.placeId ?? "") || /schiphol|amsterdam airport|rotterdam the hague|rotterdam airport/i.test(place?.address ?? "");
+}
+
+function isAirport(place?: { address?: string; placeId?: string }) {
+  return AIRPORTS.has(place?.placeId ?? "") || looksLikeAirport(place?.address);
+}
+
+function tripKm(pickup: { lat?: number; lng?: number }, dropoff?: { lat?: number; lng?: number }) {
+  if (pickup.lat != null && pickup.lng != null && dropoff?.lat != null && dropoff.lng != null) {
+    return haversineKm({ lat: pickup.lat, lng: pickup.lng }, { lat: dropoff.lat, lng: dropoff.lng });
+  }
+  return 20;
+}
+
 function haversineKm(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
   const R = 6371;
   const dLat = ((b.lat - a.lat) * Math.PI) / 180;
@@ -96,8 +115,8 @@ function haversineKm(a: { lat: number; lng: number }, b: { lat: number; lng: num
 
 export type QuoteRequest = {
   service: "transfer" | "hourly";
-  pickup: { address: string; lat: number; lng: number; placeId?: string };
-  dropoff?: { address: string; lat: number; lng: number; placeId?: string };
+  pickup: { address: string; lat?: number; lng?: number; placeId?: string };
+  dropoff?: { address: string; lat?: number; lng?: number; placeId?: string };
   hours?: number;
   date?: string;
   pickupTime?: string;
@@ -107,7 +126,7 @@ export type QuoteRequest = {
 };
 
 export function buildQuote(input: QuoteRequest) {
-  const km = input.service === "hourly" ? 0 : Math.max(0.1, input.routeKm ?? haversineKm(input.pickup, input.dropoff!));
+  const km = input.service === "hourly" ? 0 : Math.max(0.1, input.routeKm ?? tripKm(input.pickup, input.dropoff));
   const classes = CLASSES.map((cls) => {
     const amount = input.service === "hourly" ? hourlyAmount(cls, input.hours ?? 2) : transferAmount(cls, km);
     const { vat } = vatParts(amount);
@@ -127,7 +146,7 @@ export function buildQuote(input: QuoteRequest) {
     path: input.path,
     includedKm: input.service === "hourly" ? (input.hours ?? 2) * 40 : undefined,
     freeWaitMinutes:
-      input.service === "transfer" && PICKUP_AIRPORTS.has(input.pickup.placeId ?? "")
+      input.service === "transfer" && isPickupAirport(input.pickup)
         ? 60
         : input.service === "transfer"
           ? 15
@@ -135,7 +154,7 @@ export function buildQuote(input: QuoteRequest) {
     freeCancellationHours: FREE_CANCEL_HOURS,
     earliestPickup: earliestPickup(),
     payOnline: Boolean(Deno.env.get("MOLLIE_API_KEY")),
-    pickupIsAirport: AIRPORTS.has(input.pickup.placeId ?? "") || AIRPORTS.has(input.dropoff?.placeId ?? ""),
+    pickupIsAirport: isAirport(input.pickup) || isAirport(input.dropoff),
     hours: { min: 2, max: 24 },
   };
 }

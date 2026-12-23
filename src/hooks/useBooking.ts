@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { lookupFlight, quoteTrip, requestBooking } from "../lib/api";
-import { isAirportPlace, pickupAirport } from "../lib/airports";
+import { isAirportFromPlace, pickupAirportFromPlace } from "../lib/airports";
 import { CLASSES, type ClassId } from "../lib/classes";
 import { copy } from "../lib/copy";
-import { computeRoute, loadGoogleMaps, mapsKey, resolvePlace, reverseGeocode, type PlaceSuggestion } from "../lib/maps";
+import { computeRoute, loadGoogleMaps, mapsEnabled, mapsKey, resolvePlace, reverseGeocode, type PlaceSuggestion } from "../lib/maps";
 import { defaultPhoneCountry, isValidPhone, toE164 } from "../lib/phone";
 import {
   addMinutes,
@@ -28,6 +28,10 @@ export type Issues = Partial<Record<string, string>>;
 
 function hasCoords(place: PlaceValue) {
   return place.lat != null && place.lng != null;
+}
+
+function hasPlace(place: PlaceValue) {
+  return !!place.address.trim() && (hasCoords(place) || !mapsEnabled());
 }
 
 function readContact() {
@@ -107,9 +111,11 @@ export function useBooking() {
     sessionStorage.setItem(DRAFT_KEY, JSON.stringify(form));
   }, [form, restored]);
 
-  const pickupAirportId = pickupAirport(form.pickup.placeId);
+  const allowPlainAddress = !mapsEnabled();
+  const pickupAirportId = pickupAirportFromPlace(form.pickup, allowPlainAddress);
   const airportTrip =
-    isAirportPlace(form.pickup.placeId) || (form.service === "transfer" && isAirportPlace(form.dropoff.placeId));
+    isAirportFromPlace(form.pickup, allowPlainAddress) ||
+    (form.service === "transfer" && isAirportFromPlace(form.dropoff, allowPlainAddress));
   const otherAirports = new Set([
     "ChIJ83Z5piPLxUcRAh853jZ_S-E",
     "ChIJD8ehowvbxkcROiMX95VI9Y4",
@@ -183,10 +189,15 @@ export function useBooking() {
   }, [form.service, form.pickup.lat, form.pickup.lng, form.dropoff.lat, form.dropoff.lng]);
 
   const quotePayload = useMemo(() => {
-    if (!hasCoords(form.pickup) || (form.service === "transfer" && !hasCoords(form.dropoff))) return null;
+    if (!hasPlace(form.pickup) || (form.service === "transfer" && !hasPlace(form.dropoff))) return null;
     return {
       service: form.service,
-      pickup: { address: form.pickup.address.trim(), lat: form.pickup.lat, lng: form.pickup.lng, placeId: form.pickup.placeId },
+      pickup: {
+        address: form.pickup.address.trim(),
+        lat: form.pickup.lat,
+        lng: form.pickup.lng,
+        placeId: form.pickup.placeId,
+      },
       dropoff:
         form.service === "transfer"
           ? {
@@ -287,10 +298,10 @@ export function useBooking() {
   const validateSearch = () => {
     const next: Issues = {};
     if (!form.pickup.address.trim()) next.pickup = "missing";
-    else if (!hasCoords(form.pickup)) next.pickup = "invalid";
+    else if (!hasPlace(form.pickup)) next.pickup = "invalid";
     if (form.service === "transfer") {
       if (!form.dropoff.address.trim()) next.dropoff = "missing";
-      else if (!hasCoords(form.dropoff)) next.dropoff = "invalid";
+      else if (!hasPlace(form.dropoff)) next.dropoff = "invalid";
       else if (
         form.pickup.placeId &&
         form.dropoff.placeId &&

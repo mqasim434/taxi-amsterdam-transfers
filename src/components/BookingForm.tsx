@@ -3,8 +3,8 @@ import type { BookingApi } from "../hooks/useBooking";
 import { useBookingDesktop } from "../hooks/useMedia";
 import { BUFFERS } from "../lib/classes";
 import { copy } from "../lib/copy";
-import { searchAddresses, type PlaceSuggestion } from "../lib/maps";
-import { AIRPORT_META, pickupAirport as airportCode } from "../lib/airports";
+import { mapsEnabled, searchAddresses, type PlaceSuggestion } from "../lib/maps";
+import { AIRPORT_META, pickupAirportFromPlace } from "../lib/airports";
 import { formatCompactDate, formatLongDate } from "../lib/time";
 import {
   ArrowRightIcon,
@@ -407,7 +407,7 @@ function FlightNotes({ booking }: { booking: BookingApi }) {
   const showTime = flightMode ? (landing ? when.time : "") : verified || manual ? form.time : "";
   const showCard = !!pickupAirport && (!!verified || (!!manual && flightMode && !!landing));
   if (!notes.length && !showTime && !showCard && !booking.airportFreeWaitMinutes) return null;
-  const airportId = pickupAirport ? airportCode(form.pickup.placeId) : undefined;
+  const airportId = pickupAirport ? pickupAirportFromPlace(form.pickup, !mapsEnabled()) : undefined;
   const airportMeta = airportId ? AIRPORT_META[airportId] : undefined;
   return (
     <div className="flex flex-col gap-3 pb-3 pt-1 lg:order-last lg:mt-3 lg:grid lg:basis-full lg:grid-cols-2 lg:items-center lg:gap-x-10 lg:border-t lg:border-hairline lg:px-3 lg:pb-0 lg:pt-4 lg:dark:border-border">
@@ -549,7 +549,7 @@ function PlaceField({
   const [items, setItems] = useState<PlaceSuggestion[]>([]);
   const [locError, setLocError] = useState<"denied" | "unavailable" | null>(null);
   const [locating, setLocating] = useState(false);
-  const selected = value.lat != null;
+  const selected = value.lat != null || (!mapsEnabled() && !!value.address.trim());
 
   useEffect(() => {
     if (!open || !value.address.trim() || selected) {

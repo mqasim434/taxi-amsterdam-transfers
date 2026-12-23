@@ -8,6 +8,7 @@ import { Header, type TripSummary } from "./components/Header";
 import { UsersIcon } from "./components/Icons";
 import { brand } from "./brand";
 import { useBooking } from "./hooks/useBooking";
+import { mapsEnabled } from "./lib/maps";
 import { formatLongDate, shortPlace } from "./lib/time";
 import { SuccessPage } from "./pages/SuccessPage";
 
@@ -79,7 +80,7 @@ export default function App() {
   const booking = useBooking();
   const success = window.location.pathname.replace(/\/$/, "") === "/chauffeur/success";
   const [stepParam, setStepParam] = useState(readStep);
-  const hasTrip = booking.form.pickup.lat != null;
+  const hasTrip = booking.form.pickup.lat != null || (!mapsEnabled() && !!booking.form.pickup.address.trim());
   const step: Step = !success && stepParam !== "search" && hasTrip ? stepParam : "search";
   const experience = step === "experience";
 

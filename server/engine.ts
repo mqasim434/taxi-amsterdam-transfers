@@ -7,12 +7,12 @@ import {
   type ClassId,
 } from "../src/lib/classes";
 import { earliestPickup } from "../src/lib/time";
-import { isAirportPlace, pickupAirport } from "../src/lib/airports";
+import { isAirportFromPlace, pickupAirportFromPlace } from "../src/lib/airports";
 
 export type QuoteRequest = {
   service: "transfer" | "hourly";
-  pickup: { address: string; lat: number; lng: number; placeId?: string };
-  dropoff?: { address: string; lat: number; lng: number; placeId?: string };
+  pickup: { address: string; lat?: number; lng?: number; placeId?: string };
+  dropoff?: { address: string; lat?: number; lng?: number; placeId?: string };
   hours?: number;
   date?: string;
   pickupTime?: string;
@@ -25,7 +25,7 @@ export function buildQuote(input: QuoteRequest) {
   const km =
     input.service === "hourly"
       ? 0
-      : Math.max(0.1, input.routeKm ?? haversineKm(input.pickup, input.dropoff!));
+      : Math.max(0.1, input.routeKm ?? tripKm(input.pickup, input.dropoff));
   const classes = CLASSES.map((cls) => {
     const amount = input.service === "hourly" ? hourlyAmount(cls, input.hours ?? 2) : transferAmount(cls, km);
     const { vat } = vatParts(amount);
@@ -38,20 +38,31 @@ export function buildQuote(input: QuoteRequest) {
       vatAmount: vat,
     };
   });
-  const airport = isAirportPlace(input.pickup.placeId) || isAirportPlace(input.dropoff?.placeId);
+  const airport = isAirportFromPlace(input.pickup, true) || isAirportFromPlace(input.dropoff ?? { address: "" }, true);
   return {
     classes,
     routeKm: input.service === "hourly" ? undefined : Math.round(km * 10) / 10,
     routeMinutes: input.routeMinutes,
     path: input.path,
     includedKm: input.service === "hourly" ? (input.hours ?? 2) * 40 : undefined,
-    freeWaitMinutes: input.service === "transfer" && pickupAirport(input.pickup.placeId) ? 60 : input.service === "transfer" ? 15 : 0,
+    freeWaitMinutes:
+      input.service === "transfer" && pickupAirportFromPlace(input.pickup, true) ? 60 : input.service === "transfer" ? 15 : 0,
     freeCancellationHours: FREE_CANCEL_HOURS,
     earliestPickup: earliestPickup(),
     payOnline: Boolean(process.env.MOLLIE_API_KEY),
     pickupIsAirport: airport,
     hours: { min: 2, max: 24 },
   };
+}
+
+function tripKm(
+  pickup: { lat?: number; lng?: number },
+  dropoff?: { lat?: number; lng?: number },
+) {
+  if (pickup.lat != null && pickup.lng != null && dropoff?.lat != null && dropoff.lng != null) {
+    return haversineKm({ lat: pickup.lat, lng: pickup.lng }, { lat: dropoff.lat, lng: dropoff.lng });
+  }
+  return 20;
 }
 
 export function haversineKm(

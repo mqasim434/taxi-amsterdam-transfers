@@ -28,3 +28,16 @@ export function isAirportPlace(placeId?: string) {
 export function looksLikeAirport(address: string) {
   return /schiphol|airport|luchthaven|rotterdam the hague|eindhoven airport/i.test(address);
 }
+
+export function pickupAirportFromPlace(place: { placeId?: string; address?: string }, allowText = false) {
+  const byId = pickupAirport(place.placeId);
+  if (byId) return byId;
+  if (!allowText || !place.address) return undefined;
+  if (/schiphol|amsterdam airport/i.test(place.address)) return "AMS" as const;
+  if (/rotterdam the hague|rotterdam airport/i.test(place.address)) return "RTM_JET" as const;
+  return undefined;
+}
+
+export function isAirportFromPlace(place: { placeId?: string; address?: string }, allowText = false) {
+  return isAirportPlace(place.placeId) || (allowText && !!place.address && looksLikeAirport(place.address));
+}

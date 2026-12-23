@@ -7,9 +7,9 @@ Deno.serve(async (req) => {
   try {
     const body = await req.json();
     const fields: Record<string, string> = {};
-    if (!body.pickup?.lat) fields.pickup = body.pickup?.address ? "invalid" : "missing";
+    if (!body.pickup?.address?.trim()) fields.pickup = "missing";
     if (body.service !== "hourly") {
-      if (!body.dropoff?.lat) fields.dropoff = body.dropoff?.address ? "invalid" : "missing";
+      if (!body.dropoff?.address?.trim()) fields.dropoff = "missing";
       if (body.pickup?.placeId && body.pickup.placeId === body.dropoff?.placeId) fields.dropoff = "same";
     }
     if (Object.keys(fields).length) return json({ error: "invalid_fields", fields }, 400);
