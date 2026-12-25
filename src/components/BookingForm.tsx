@@ -48,12 +48,13 @@ export function BookingForm({ booking, onSearch }: { booking: BookingApi; onSear
   const timeRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const onDoc = (e: MouseEvent) => {
-      if (!dateRef.current?.contains(e.target as Node)) setDateOpen(false);
-      if (!timeRef.current?.contains(e.target as Node)) setTimeOpen(false);
+    const onDoc = (e: PointerEvent) => {
+      const path = e.composedPath();
+      if (!path.includes(dateRef.current as EventTarget)) setDateOpen(false);
+      if (!path.includes(timeRef.current as EventTarget)) setTimeOpen(false);
     };
-    document.addEventListener("mousedown", onDoc);
-    return () => document.removeEventListener("mousedown", onDoc);
+    document.addEventListener("pointerdown", onDoc);
+    return () => document.removeEventListener("pointerdown", onDoc);
   }, []);
 
   const days = useMemo(() => {
@@ -69,7 +70,7 @@ export function BookingForm({ booking, onSearch }: { booking: BookingApi; onSear
   const expanded = !!focus;
 
   return (
-    <div className="booking-panel relative mx-auto w-full max-w-[1320px] px-gutter sm:pb-[clamp(20px,4svh,40px)] lg:pb-[clamp(28px,5.8svh,76px)]">
+    <div className="booking-panel relative z-30 mx-auto w-full max-w-[1320px] px-gutter sm:pb-[clamp(20px,4svh,40px)] lg:pb-[clamp(28px,5.8svh,76px)]">
       <div className="flex justify-center max-lg:hidden">
         <ServiceToggle booking={booking} desktop />
       </div>
@@ -89,6 +90,8 @@ export function BookingForm({ booking, onSearch }: { booking: BookingApi; onSear
           else if (id === "chauffeur-pickupTime") setFocus("time");
         }}
         onBlur={(e) => {
+          const next = e.relatedTarget as Node | null;
+          if (next && (dateRef.current?.contains(next) || timeRef.current?.contains(next))) return;
           const id = (e.target as HTMLElement).id;
           if (id === "chauffeur-pickup" || id === "chauffeur-dropoff" || id === "chauffeur-date" || id === "chauffeur-pickupTime") {
             setFocus(null);
@@ -100,7 +103,7 @@ export function BookingForm({ booking, onSearch }: { booking: BookingApi; onSear
         </div>
 
         {(focus === "pickup" || focus === "dropoff") && !form[focus].address && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 hidden h-[21rem] flex-col items-center justify-center gap-4 px-6 text-center lg:flex">
+          <div key="place-prompt" className="pointer-events-none absolute inset-x-0 bottom-0 hidden h-[21rem] flex-col items-center justify-center gap-4 px-6 text-center lg:flex">
             <span className="flex h-14 w-14 items-center justify-center rounded-full bg-muted">
               {focus === "pickup" ? <MapPinIcon className="h-6 w-6" /> : <NavigationIcon className="h-6 w-6" />}
             </span>
@@ -110,7 +113,7 @@ export function BookingForm({ booking, onSearch }: { booking: BookingApi; onSear
           </div>
         )}
 
-        <div className="flex flex-col lg:flex-row lg:flex-wrap lg:items-center">
+        <div key="search-fields" className="flex flex-col lg:flex-row lg:flex-wrap lg:items-center">
           <div className={`search-field search-pickup ${airport ? "lg:flex-1 xl:flex-[1.3]" : "lg:flex-[1.3]"}`}>
             <CircleDotIcon />
             <PlaceField
@@ -181,6 +184,7 @@ export function BookingForm({ booking, onSearch }: { booking: BookingApi; onSear
                   aria-expanded={dateOpen}
                   className={`block h-[22px] w-full truncate bg-transparent text-start text-base leading-[22px] !shadow-none !outline-none !ring-0 ${form.date ? "text-foreground" : "text-muted-foreground"}`}
                   onClick={() => {
+                    setFocus("date");
                     setDateOpen((v) => !v);
                     setTimeOpen(false);
                   }}
@@ -242,7 +246,10 @@ export function BookingForm({ booking, onSearch }: { booking: BookingApi; onSear
                             tabIndex={-1}
                             disabled={!!disabled}
                             className={`mx-auto flex h-9 w-full max-w-9 items-center justify-center rounded-full transition-colors hover:bg-accent disabled:text-muted-foreground/50 disabled:line-through disabled:hover:bg-transparent ${selected ? "bg-primary text-primary-foreground hover:bg-primary" : ""}`}
-                            onClick={() => {
+                            onPointerDown={(e) => {
+                              if (disabled) return;
+                              e.preventDefault();
+                              e.stopPropagation();
                               booking.update("date", iso);
                               setDateOpen(false);
                               document.getElementById("chauffeur-pickupTime")?.focus();
@@ -276,6 +283,7 @@ export function BookingForm({ booking, onSearch }: { booking: BookingApi; onSear
                     booking.flightMode || form.time ? "text-foreground" : "text-muted-foreground"
                   }`}
                   onClick={() => {
+                    setFocus("time");
                     setTimeOpen((v) => !v);
                     setDateOpen(false);
                   }}
@@ -288,7 +296,9 @@ export function BookingForm({ booking, onSearch }: { booking: BookingApi; onSear
                 </button>
                 {issues.pickupTime && <Issue text={issues.pickupTime} />}
                 {timeOpen && (
-                  <div className="absolute end-0 top-[calc(100%+14px)] z-50 flex max-h-72 w-full min-w-[9rem] flex-col rounded-xl border border-border bg-popover p-1.5 text-foreground shadow-lg">
+                  <div
+                    className="absolute end-0 top-[calc(100%+14px)] z-50 flex max-h-72 w-full min-w-[9rem] flex-col rounded-xl border border-border bg-popover p-1.5 text-foreground shadow-lg"
+                  >
                     {airport && (
                       <div className="mb-1 flex rounded-full bg-muted p-1">
                         {(["flight", "time"] as const).map((method) => (
@@ -312,7 +322,9 @@ export function BookingForm({ booking, onSearch }: { booking: BookingApi; onSear
                             className={`w-full rounded-lg px-3 py-2 text-start font-mono text-sm transition-colors hover:bg-accent ${
                               (booking.flightMode ? String(form.bufferMinutes) === value : form.time === value) ? "bg-accent" : ""
                             }`}
-                            onClick={() => {
+                            onPointerDown={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
                               if (booking.flightMode) booking.update("bufferMinutes", Number(value));
                               else booking.update("time", value);
                               setTimeOpen(false);
